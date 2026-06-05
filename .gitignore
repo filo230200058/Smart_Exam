@@ -1,0 +1,32 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# AI Models
+*.pt
+*.pth
+*.h5
+*.onnx
+*.exe
+Saved Models/
+
+# Data
+logs/
+runs/
+evidence/
+evidence_logs/
+OEP_database/
+
+# Secrets
+.env
+kaggle.json
+
+# Laravel
+vendor/
+node_modules/
+
+# IDE
+.vscode/
+.idea/

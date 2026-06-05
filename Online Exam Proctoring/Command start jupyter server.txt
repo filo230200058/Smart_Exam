@@ -1,0 +1,124 @@
+#Web site Mendeley Data
+
+#Roboflow
+https://universe.roboflow.com/nhn-dng-vt-th/online-exam-proctoring-wjh05/dataset/1
+________________________________________________________________________________________________________________
+
+#Command start local host
+
+jupyter server --ServerApp.allow_origin='https://colab.research.google.com' --port=8888 --ServerApp.port_retries=0
+__________________________________________________________________________________________________________________
+#Start web cam 
+
+cd /d "D:\Project 1\Online Exam Proctoring\Saved Models"
+python realtime_cam.py
+_________________________________________________________________________________________________________________________
+
+#Start colap 
+
+from tensorflow.keras.models import load_model
+model = load_model(r"D:\Project 1\Online Exam Proctoring\oep_cheating_model_v1.h5")
+________________________________________________________________________________________________________________
+Save Epoch 
+
+
+model.save(r"D:\Project 1\Online Exam Proctoring\Saved Models\Online Exam Proctoring m1.keras")
+
+
+
+
+
+
+
+
+
+#start train_generator
+
+
+from tensorflow.keras.preprocessing.image import ImageDataGenerator
+
+IMG_HEIGHT = 224
+IMG_WIDTH  = 224
+BATCH_SIZE = 32
+
+data_dir = r"D:\Project 1\Online Exam Proctoring\OEP_database\OEP_frames"
+
+datagen = ImageDataGenerator(
+    rescale=1./255,
+    validation_split=0.2
+)
+
+train_generator = datagen.flow_from_directory(
+    data_dir,
+    target_size=(IMG_HEIGHT, IMG_WIDTH),
+    batch_size=BATCH_SIZE,
+    class_mode="binary",
+    subset="training",
+    seed=42
+)
+
+val_generator = datagen.flow_from_directory(
+    data_dir,
+    target_size=(IMG_HEIGHT, IMG_WIDTH),
+    batch_size=BATCH_SIZE,
+    class_mode="binary",
+    subset="validation",
+    seed=42
+)
+
+_____________________________________________________________________________________________________________________________________
+#Class Weight command
+
+class_weights = {
+    0: 1.1,  # cheating
+    1: 1.0   # normal
+}
+
+
+__________________________________________________________________________________________________________________________________________
+#Epoch and load model
+
+
+from tensorflow.keras.callbacks import ModelCheckpoint
+
+checkpoint_path = r"D:\Project 1\Online Exam Proctoring\Saved Models\oep_best.keras"
+
+model_ckpt = ModelCheckpoint(
+    checkpoint_path,
+    monitor="val_accuracy",
+    save_best_only=True,
+    mode="max"
+)
+
+history = model.fit(
+    train_generator,
+    epochs=30,
+    validation_data=val_generator,
+    class_weight=class_weights,
+    callbacks=[model_ckpt]
+)
+
+
+______________________________________________________________________________________________________________________________________
+
+#codeing
+
+cheating = 0 
+normal = 1
+_____________________________________________________________________________________________________________________
+#To check num of pic
+
+import os
+
+train_cheating = r"D:\Project 1\Online Exam Proctoring\OEP_database\OEP_frames\cheating"
+train_normal  = r"D:\Project 1\Online Exam Proctoring\OEP_database\OEP_frames\normal"
+val_cheating  = r"D:\Project 1\Online Exam Proctoring\OEP_database\OEP_frames\cheating"
+val_normal   = r"D:\Project 1\Online Exam Proctoring\OEP_database\OEP_frames\normal"
+
+print("Train cheating:", len(os.listdir(train_cheating)))
+print("Train normal :", len(os.listdir(train_normal)))
+print("Val cheating  :", len(os.listdir(val_cheating)))
+print("Val normal   :", len(os.listdir(val_normal)))
+
+_____________________________________________________________________________________________________________________
+oep_v1_baseline.h5 

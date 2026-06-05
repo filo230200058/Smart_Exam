@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="utf-8" />
+<title>ProctorLite Dashboard (Live)</title>
+<style>
+  body { font-family: Arial, Helvetica, sans-serif; background:#f6f7fb; margin:20px; color:#222; }
+  h1 { text-align:center; margin-bottom:6px; }
+  .controls { text-align:center; margin:10px 0 6px 0; }
+  .btn { padding:8px 12px; margin:0 6px; border-radius:6px; border:1px solid #ccc; cursor:pointer; background:#fff; }
+  #intervalInput { width:60px; padding:6px; border-radius:6px; border:1px solid #ccc; text-align:center; }
+  #examUrlInput { width:420px; padding:6px; border-radius:6px; border:1px solid #ccc; }
+  #status { margin-left:12px; font-size:14px; color:#555; }
+  #lastUpdate { float:right; font-size:13px; color:#666; margin-top:-22px; }
+
+  #globalStatus { text-align:center; padding:10px; border-radius:8px; margin-bottom:8px; font-weight:600; display:none; }
+  #globalStatus.good { background:#d7ffd7; color:#0a5a0a; border:1px solid #8fe08f; display:block; }
+  #globalStatus.bad { background:#ffd7d7; color:#7a0a0a; border:1px solid #ff9a9a; display:block; }
+  #globalStatus.minimized { background:#fff0b8; color:#7a5a00; border:1px solid #ffd67a; display:block; }
+
+  table { width:100%; border-collapse:collapse; background:#fff; box-shadow:0 6px 20px rgba(30,40,50,0.06); border-radius:8px; overflow:hidden; margin-top:10px; }
+  thead { background:#222; color:#fff; }
+  th, td { padding:10px 12px; border-bottom:1px solid #eee; font-size:14px; text-align:left; vertical-align:middle; }
+
+  tr.exam-page td { background:#d7ffd7; }
+  tr.outside td { background:#ffd7d7; }
+  tr.danger td { background:#ffb5b5; }
+  tr.warning td { background:#fff3c4; }
+
+  .urlCell { max-width: 600px; display:inline-block; word-break: break-all; }
+  .urlActions { margin-left:8px; font-size:12px; display:inline-block; }
+  .smallBtn { padding:4px 6px; border-radius:4px; border:1px solid #ccc; background:#fff; cursor:pointer; margin-left:4px; }
+  .nowrapTime { white-space:nowrap; }
+
+  @media (max-width:800px) {
+    .urlCell { max-width:260px; }
+    #examUrlInput { width:220px; }
+  }
+</style>
+</head>
+<body>
+
+<h1>ProctorLite — Live Logs Dashboard</h1>
+
+<div id="globalStatus"></div>
+
+<div class="controls">
+  <label>Exam Page URL: </label>
+  <input id="examUrlInput" type="text" value="test_page.html" />
+
+  <button id="toggleBtn" class="btn">stop auto update</button>
+
+  <label class="small">load (seconds):</label>
+  <input id="intervalInput" type="number" min="1" value="3" />
+  <span id="status" class="small">ready</span>
+</div>
+
+<div id="lastUpdate"></div>
+
+<table id="logTable" style="display:none;">
+  <thead>
+    <tr>
+      <th style="width:110px">Session</th>
+      <th style="width:120px">Event</th>
+      <th style="width:160px">Time</th>
+      <th>URL + Actions</th>
+      <th style="width:90px">Controls</th>
+      <th style="width:60px">Tab</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<script>
+const logTable = document.getElementById('logTable');
+const tbody = logTable.querySelector('tbody');
+const toggleBtn = document.getElementById('toggleBtn');
+const intervalInput = document.getElementById('intervalInput');
+const examUrlInput = document.getElementById('examUrlInput');
+const statusEl = document.getElementById('status');
+const lastUpdateEl = document.getElementById('lastUpdate');
+const globalStatusEl = document.getElementById('globalStatus');
+
+let polling = true;
+let intervalSec = parseInt(intervalInput.value, 10) || 3;
+let timer = null;
+let lastContent = null;
+
+// Helper
+function escapeHtml(s) {
+  if (!s) return '';
+  return s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+}
+
+function computeGlobalStatus(lines, examUrl) {
+  for (let raw of lines) {
+    try {
+      const log = JSON.parse(raw);
+      const pageUrl = (log.url || '').toLowerCase();
+      if (!examUrl || !pageUrl.includes(examUrl)) continue;
+
+      const isBad =
+        log.type === "blur" ||
+        (log.type === "visibilitychange" && log.details?.hidden) ||
+        log.type === "beforeunload";
+
+      if (log.details?.minimized) return { state: 'minimized', log };
+      if (isBad) return { state: 'bad', log };
+      return { state: 'good', log };
+
+    } catch(e){}
+  }
+  return { state: 'none', log: null };
+}
+
+function renderLogsText(text) {
+  const linesAll = text.split('\n').filter(l => l.trim() !== '');
+  if (lastContent === text) return;
+  lastContent = text;
+
+  const examUrlRaw = examUrlInput.value.trim().toLowerCase();
+
+  // status banner
+  const statusInfo = computeGlobalStatus(linesAll.slice().reverse(), examUrlRaw);
+  globalStatusEl.style.display = 'block';
+  if (statusInfo.state === 'good') {
+    globalStatusEl.className = 'good';
+    globalStatusEl.textContent = '💚 The exam page is open and active';
+  } else if (statusInfo.state === 'bad') {
+    globalStatusEl.className = 'bad';
+    globalStatusEl.textContent = '🔴 The student exited the exam page or hid it';
+  } else if (statusInfo.state === 'minimized') {
+    globalStatusEl.className = 'minimized';
+    globalStatusEl.textContent = '🟡(Minimized)';
+  } else {
+    globalStatusEl.style.display = 'none';
+  }
+
+  tbody.innerHTML = '';
+  const lines = linesAll.slice().reverse();
+
+  lines.forEach(line => {
+    try {
+      const log = JSON.parse(line);
+
+      const tr = document.createElement('tr');
+      const pageUrlLower = (log.url || '').toLowerCase();
+      const isExamPage = examUrlRaw && pageUrlLower.includes(examUrlRaw);
+      const isBad =
+        log.type === 'blur' ||
+        (log.type === 'visibilitychange' && log.details?.hidden) ||
+        log.type === 'beforeunload';
+
+      if (!isExamPage) tr.classList.add('outside');
+      else if (isBad) tr.classList.add('danger');
+      else tr.classList.add('exam-page');
+
+      const urlSafe = escapeHtml(log.url || '');
+
+      tr.innerHTML = `
+        <td>${escapeHtml(log.sessionId || '')}</td>
+        <td>${escapeHtml(log.type || '')}</td>
+        <td class="nowrapTime">${escapeHtml(log.timestamp || '')}</td>
+
+        <td>
+          <span class="urlCell">${urlSafe}</span>
+          <span class="urlActions">
+            <button class="smallBtn openBtn" data-url="${encodeURIComponent(log.url || '')}">open</button>
+            <button class="smallBtn copyBtn" data-url="${encodeURIComponent(log.url || '')}">copy</button>
+          </span>
+        </td>
+
+        <td>
+          <button class="smallBtn unlockBtn" data-session="${escapeHtml(log.sessionId || '')}">
+            🔓 Unlock
+          </button>
+        </td>
+
+        <td>${escapeHtml(log.sender?.tabId ? String(log.sender.tabId) : '')}</td>
+      `;
+
+      tbody.appendChild(tr);
+
+    } catch(e){}
+  });
+
+  // handlers
+  document.querySelectorAll('.openBtn').forEach(btn => {
+    btn.onclick = (e) => {
+      const url = decodeURIComponent(e.target.dataset.url || "");
+      if (url) window.open(url, "_blank");
+    };
+  });
+
+  document.querySelectorAll('.copyBtn').forEach(btn => {
+    btn.onclick = (e) => {
+      const url = decodeURIComponent(e.target.dataset.url || "");
+      navigator.clipboard.writeText(url);
+    };
+  });
+
+  // ------------ UNLOCK HANDLER ---------------
+  document.querySelectorAll('.unlockBtn').forEach(btn => {
+    btn.onclick = async (ev) => {
+      const sid = ev.target.getAttribute("data-session");
+      if (!sid) return alert("No sessionId");
+
+      const res = await fetch('/api/unlock', {
+        method: 'POST',
+        headers: { 'Content-Type':'application/json' },
+        body: JSON.stringify({ sessionId: sid, reason: "Manual unlock from dashboard" })
+      });
+
+      if (res.ok) alert("✔ تم إرسال unlock لـ session: " + sid);
+      else alert("❌ فشل إرسال unlock");
+    };
+  });
+
+  logTable.style.display = lines.length ? 'table' : 'none';
+}
+
+async function fetchLogs() {
+  try {
+    statusEl.textContent = 'updating';
+    const res = await fetch('/logs?c=' + Date.now());
+    const text = await res.text();
+    renderLogsText(text);
+    lastUpdateEl.textContent = 'last updated' + new Date().toLocaleString();
+    statusEl.textContent = 'update';
+  } catch {
+    statusEl.textContent = 'error';
+  }
+}
+
+function startPolling() {
+  clearInterval(timer);
+  timer = setInterval(fetchLogs, intervalSec * 1000);
+  fetchLogs();
+}
+
+toggleBtn.onclick = () => {
+  polling = !polling;
+  toggleBtn.textContent = polling ? ' stop auto update ' : ' start auto update ';
+  if (polling) startPolling(); else clearInterval(timer);
+};
+
+intervalInput.onchange = () => {
+  const v = parseInt(intervalInput.value, 10);
+  if (v > 0) { intervalSec = v; if (polling) startPolling(); }
+};
+
+startPolling();
+</script>
+
+</body>
+</html>

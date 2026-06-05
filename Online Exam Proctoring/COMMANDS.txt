@@ -1,0 +1,79 @@
+#Web site Mendeley Data
+https://data.mendeley.com/datasets/mjrfmvsh7d/1
+________________________________________________________________________________________________________________
+
+#Command start local host
+
+jupyter server --ServerApp.allow_origin='https://colab.research.google.com' --port=8888 --ServerApp.port_retries=0
+__________________________________________________________________________________________________________________
+Start colap 
+
+from tensorflow.keras.models import load_model
+model = load_model(r"D:\Project 1\Online Exam Proctoring\oep_cheating_model_v1.h5")
+________________________________________________________________________________________________________________
+#codeing
+
+cheating = 0 
+normal = 1
+_____________________________________________________________________________________________________________________
+#To check num of pic
+
+import os
+
+train_cheating = r"D:\Project 1\Online Exam Proctoring\OEP_database\OEP_frames\cheating"
+train_normal  = r"D:\Project 1\Online Exam Proctoring\OEP_database\OEP_frames\normal"
+val_cheating  = r"D:\Project 1\Online Exam Proctoring\OEP_database\OEP_frames\cheating"
+val_normal   = r"D:\Project 1\Online Exam Proctoring\OEP_database\OEP_frames\normal"
+
+print("Train cheating:", len(os.listdir(train_cheating)))
+print("Train normal :", len(os.listdir(train_normal)))
+print("Val cheating  :", len(os.listdir(val_cheating)))
+print("Val normal   :", len(os.listdir(val_normal)))
+
+_____________________________________________________________________________________________________________________
+
+#Start TensorFlow 
+
+conda activate base        
+cd /d "D:\Project 1\Online Exam Proctoring\Saved Models"
+python realtime_cam.py
+
+_________________________________________________________________________________________________________________
+
+#Start Mediapipe 
+
+cd /d "D:\Project 1\Online Exam Proctoring\Saved_Models"
+conda activate oep_mp
+python realtime_mediapipe.py
+
+______________________________________________________________________________________________________________________
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
